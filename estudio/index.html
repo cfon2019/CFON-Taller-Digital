@@ -1,0 +1,74 @@
+<!doctype html><html lang=es><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Estudio · Taller Digital</title>
+<style>
+*{box-sizing:border-box}body{background:#0a101c;color:#edfafb;font:15px system-ui;margin:auto;max-width:920px;padding:18px}header{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #324057;padding:0 0 16px;letter-spacing:2px}small,output{color:#63e7d1}main{display:grid;grid-template-columns:1fr 1fr;gap:30px;margin-top:22px}canvas{display:block;width:100%;max-height:64vh;object-fit:contain;border-radius:12px;background:#040810;touch-action:none}section{min-width:0}h1{font-size:26px;margin:0 0 15px}button,.file,a,select{display:inline-block;background:#202f48;border:1px solid #425371;padding:11px;border-radius:9px;font:inherit;color:white;cursor:pointer}button:hover,.file:hover{border-color:cyan}input[type=range]{width:100%;accent-color:#50dcc3}input[type=file],video,a[hidden]{display:none}label{display:block;margin:12px 0 5px}output{float:right}.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}#save,a{background:#60e7ca;color:#092428;font-weight:bold}p{color:#b1c1d7;line-height:1.5}fieldset{border:0;margin:0;padding:0}#status{font-size:14px}#bar{margin:15px 0}select{width:100%}button:disabled{opacity:.45} @media(max-width:650px){main{display:block}canvas{max-height:45vh}h1{margin-top:20px}body{padding:12px}header{font-size:12px}}
+</style>
+<header><b>◈ TALLER DIGITAL</b><small>ESTUDIO · 01</small></header>
+<main><section><canvas width=720 height=1280 id=screen></canvas><video playsinline preload=auto id=v></video>
+<input type=range id=bar min=0 max=40 step=.01 value=0 aria-label="Tiempo">
+<div class=row><button id=play>▶ Reproducir</button><small id=clock>0 s</small></div>
+<p id=status role=status>Elige un video para comenzar.</p><a id=link hidden>Guardar video</a></section>
+<section><h1>Escena vertical</h1>
+<fieldset id=controls><div class=row><label class=file>Video base<input type=file id=base accept="video/*"></label><label class=file>Personaje<input type=file id=actor accept="image/*"></label><label class=file>Música<input type=file id=song accept="audio/*"></label></div>
+<p>Usa un PNG transparente. Arrastra el personaje para colocarlo. Si cargas música, sustituye el audio del video.</p>
+<select id=cue aria-label="Aparición"></select>
+<div class=row><button id=add>+ Aparición</button><button id=del>Quitar</button></div>
+<div id=sliders></div>
+<label>Volumen <output id=voltxt>90 %</output><input type=range id=vol value=90></label></fieldset>
+<button id=save>Exportar video</button> <button id=cancel hidden>Cancelar</button>
+<p>La exportación se realiza en tiempo real. Mantén esta pestaña abierta. Tus archivos se procesan en el dispositivo.</p></section></main>
+<script>
+const $=id=>document.getElementById(id),v=$('v'),c=$('screen'),ctx=c.getContext('2d'),pic=new Image(),music=new Audio(),bar=$('bar'),statusEl=$('status'),cue=$('cue')
+let cues=[],rec,ac,dest,gain,main,alt,working=false,aborted=false
+function msg(t){statusEl.textContent=t}
+function draw(){
+ let t=v.currentTime;ctx.fillStyle='#061223';ctx.fillRect(0,0,720,1280)
+ if(v.readyState>=2){let s=Math.min(720/v.videoWidth,1280/v.videoHeight),w=s*v.videoWidth,h=s*v.videoHeight;ctx.drawImage(v,(720-w)/2,(1280-h)/2,w,h)}
+ else{ctx.fillStyle='#60e7ca';ctx.font='bold 38px system-ui';ctx.textAlign='center';ctx.fillText('＋ Carga un video',360,640)}
+ if(pic.naturalWidth)for(let q of cues){if(t<q.start||t>=q.end)continue
+ let a=Math.min(1,(t-q.start)/.45,(q.end-t)/.45);a=a*a*(3-2*a)
+ let w=q.size*7.2,h=w*pic.height/pic.width
+ ctx.save();ctx.globalAlpha=a;ctx.translate(q.x*7.2,q.y*12.8+(1-a)*h*.4+Math.sin(t*3)*q.motion);ctx.rotate(.008*q.motion*Math.sin(2*t));ctx.drawImage(pic,-w/2,-h/2,w,h);ctx.restore()}
+ bar.value=t;$('clock').textContent=t.toFixed(1)+' / '+Number(v.duration||0).toFixed(1)+' s'
+}
+function tick(){draw();if(!v.paused)requestAnimationFrame(tick)}
+function seek(t){v.currentTime=t;if(music.src)music.currentTime=t}
+function refresh(i=0,jump=false){
+ cue.replaceChildren(...cues.map((q,j)=>new Option('Aparición '+(j+1)+' · '+q.start.toFixed(1)+' – '+q.end.toFixed(1)+' s',j)))
+ cue.selectedIndex=i;let q=cues[i];$('sliders').replaceChildren()
+ if(!q)return
+ if(jump)seek((q.start+q.end)/2)
+ for(let [k,name,max] of [['start','Entrada',v.duration],['end','Salida',v.duration],['size','Tamaño',100],['motion','Movimiento',12]]){
+ let l=document.createElement('label'),o=document.createElement('output'),r=document.createElement('input');r.type='range';r.max=max||40;r.min=k=='size'?5:0;r.step=k=='start'||k=='end'?.05:1;r.value=q[k];l.append(name,o,r);$('sliders').append(l);o.textContent=q[k].toFixed(1)
+ r.oninput=()=>{q[k]=+r.value;q.start=Math.min(q.start,q.end-.1);q.end=Math.max(q.start+.1,q.end);r.value=q[k];o.textContent=q[k].toFixed(1);if(k=='start'||k=='end')seek((q.start+q.end)/2);draw()};r.onchange=()=>refresh(i)
+ }}
+function add(){if(!v.duration)return;let start=Math.max(0,Math.min(v.currentTime,v.duration-1));cues.push({start,end:Math.min(v.duration,start+5),size:26,x:72,y:48,motion:4});refresh(cues.length-1,true)}
+$('add').onclick=add;$('del').onclick=()=>{cues.splice(cue.selectedIndex,1);refresh();draw()};cue.onchange=()=>refresh(cue.selectedIndex,true)
+function drag(e){let q=cues[cue.selectedIndex];if(!q||working)return;let b=c.getBoundingClientRect(),s=Math.min(b.width/720,b.height/1280);q.x=Math.max(0,Math.min(100,50+(e.clientX-b.left-b.width/2)/s/7.2));q.y=Math.max(0,Math.min(100,50+(e.clientY-b.top-b.height/2)/s/12.8));draw()}
+c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);drag(e)};c.onpointermove=e=>{if(c.hasPointerCapture(e.pointerId))drag(e)}
+bar.oninput=()=>seek(+bar.value)
+function mix(){if(!gain)return;main.gain.value=music.src?0:1;alt.gain.value=music.src?1:0;gain.gain.value=$('vol').value/100}
+function sound(){if(!ac){ac=new AudioContext();dest=ac.createMediaStreamDestination();gain=ac.createGain();gain.connect(dest);gain.connect(ac.destination);main=ac.createGain();alt=ac.createGain();ac.createMediaElementSource(v).connect(main).connect(gain);ac.createMediaElementSource(music).connect(alt).connect(gain)}mix();return ac.resume()}
+$('vol').oninput=()=>{$('voltxt').textContent=$('vol').value+' %';mix()}
+for(let [id,el] of [['base',v],['actor',pic],['song',music]]){$(id).onchange=e=>{let f=e.target.files[0];if(!f)return;v.pause();if(el==v)cues=[];el.src=URL.createObjectURL(f);msg(f.name);mix()};el.onerror=()=>msg('No se pudo leer el archivo. Prueba con MP4, PNG o MP3.')}
+pic.onload=()=>{if(!cues.length)add();draw()}
+v.onloadedmetadata=()=>{bar.max=v.duration;if(!cues.length)add();refresh();msg('Video cargado. Puedes ajustar las apariciones.')}
+v.onseeked=v.onloadeddata=draw
+v.onplaying=()=>{$('play').textContent='Pausa';tick()}
+v.onpause=()=>{music.pause();$('play').textContent='▶ Reproducir'}
+async function start(){await sound();if(music.src){music.currentTime=v.currentTime;await music.play()}await v.play()}
+$('play').onclick=()=>{if(!v.duration)return;if(!v.paused)v.pause();else start().catch(()=>msg('Revisa el audio o el video seleccionado.'))}
+function lock(x){working=x;for(let id of ['save','play','controls','bar'])$(id).disabled=x;$('cancel').hidden=!x}
+v.onended=()=>{if(rec?.state=='recording')rec.stop()}
+$('cancel').onclick=()=>{aborted=true;v.pause();if(rec?.state=='recording')rec.stop();lock(false);msg('Exportación cancelada.')}
+$('save').onclick=async()=>{if(!v.duration)return msg('Carga un video primero.')
+ try{aborted=false;lock(true);$('link').hidden=true;v.pause();await sound()
+ const type=['video/mp4;codecs=avc1.42E01F,mp4a.40.2','video/webm;codecs=vp8,opus','video/webm'].find(x=>MediaRecorder.isTypeSupported(x));if(!type)throw Error()
+ if(v.currentTime>0){await new Promise(resolve=>{v.addEventListener('seeked',resolve,{once:true});seek(0)})}
+ draw();let stream=c.captureStream(30);stream.addTrack(dest.stream.getAudioTracks()[0]);let chunks=[]
+ rec=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:4500000});rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)}
+ rec.onstop=()=>{lock(false);stream.getVideoTracks()[0].stop();if(aborted)return;let a=$('link');a.href=URL.createObjectURL(new Blob(chunks,{type}));a.download='Taller-Digital.'+(type.includes('mp4')?'mp4':'webm');a.hidden=false;msg('Exportación terminada. Guarda tu video.')}
+ rec.start(500);msg('Exportando en tiempo real…');await start()
+ }catch(e){$('cancel').click();msg('No se pudo exportar. Comprueba los archivos y usa Chrome actualizado.')}}
+draw()
+/* DEMO */
+</script></html>
